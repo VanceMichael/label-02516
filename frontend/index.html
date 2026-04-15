@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>宠物领养平台 - 给它一个温暖的家</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg">
+        <div class="container">
+            <a class="navbar-brand" href="index.html">🐾 PetAdopt</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse d-none" id="navbarNav">
+                <ul class="navbar-nav mx-auto">
+                    <li class="nav-item"><a class="nav-link active" href="index.html">首页</a></li>
+                    <li class="nav-item user-menu"><a class="nav-link" href="my-adopts.html">我的申请</a></li>
+                    <li class="nav-item user-menu"><a class="nav-link" href="profile.html">个人中心</a></li>
+                </ul>
+                <div class="d-flex align-items-center gap-3">
+                    <a id="loginBtn" href="login.html" class="btn btn-primary btn-sm">登录</a>
+                    <div id="userDropdown" class="user-dropdown d-none">
+                        <button class="dropdown-toggle" onclick="toggleUserMenu(this)">
+                            <span id="userInfo"></span>
+                        </button>
+                        <div class="dropdown-menu">
+                            <a href="#" class="dropdown-item" onclick="logout()">退出登录</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 轮播图 - 宠物推荐 -->
+    <section class="carousel-section">
+        <div id="petCarousel" class="carousel slide" data-bs-ride="carousel">
+            <div class="carousel-indicators" id="carouselIndicators"></div>
+            <div class="carousel-inner" id="carouselInner"></div>
+            <button class="carousel-control-prev" type="button" data-bs-target="#petCarousel" data-bs-slide="prev">
+                <span class="carousel-control-prev-icon"></span>
+            </button>
+            <button class="carousel-control-next" type="button" data-bs-target="#petCarousel" data-bs-slide="next">
+                <span class="carousel-control-next-icon"></span>
+            </button>
+        </div>
+    </section>
+
+    <div class="container py-5">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h2 class="fw-bold mb-1">领养宠物</h2>
+                <p class="text-muted mb-0">发现你的新家庭成员</p>
+            </div>
+            <div class="filter-bar">
+                <select id="breedFilter" class="form-select form-select-sm" onchange="loadPets()">
+                    <option value="">全部品种</option>
+                </select>
+                <select id="ageFilter" class="form-select form-select-sm" onchange="loadPets()">
+                    <option value="">全部年龄</option>
+                    <option value="0-1">1岁以下</option>
+                    <option value="1-3">1-3岁</option>
+                    <option value="3-5">3-5岁</option>
+                    <option value="5-100">5岁以上</option>
+                </select>
+                <select id="statusFilter" class="form-select form-select-sm" onchange="loadPets()">
+                    <option value="0">待领养</option>
+                    <option value="1">已领养</option>
+                    <option value="">全部状态</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="row g-4" id="petList"></div>
+        
+        <nav class="mt-5 d-flex justify-content-center">
+            <ul class="pagination" id="pagination"></ul>
+        </nav>
+    </div>
+
+    <footer class="footer">
+        <div class="container text-center">
+            <p class="mb-0">© 2026 PetAdopt. 用爱连接每一个生命 💕</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 9;
+
+        // 加载轮播图推荐宠物
+        async function loadCarousel() {
+            const res = await api.get('/pet/list?adoptStatus=0&page=1&size=5');
+            if (res.code === 200 && res.data.list.length > 0) {
+                const pets = res.data.list;
+                document.getElementById('carouselIndicators').innerHTML = pets.map((_, i) => 
+                    `<button type="button" data-bs-target="#petCarousel" data-bs-slide-to="${i}" ${i === 0 ? 'class="active"' : ''}></button>`
+                ).join('');
+                
+                document.getElementById('carouselInner').innerHTML = pets.map((pet, i) => `
+                    <div class="carousel-item ${i === 0 ? 'active' : ''}" onclick="location.href='pet-detail.html?id=${pet.id}'" style="cursor:pointer">
+                        <div class="carousel-img-wrapper">
+                            <img src="${getImageUrl(pet.photo) || 'img/default-pet.svg'}" alt="${pet.name}" onerror="this.src='img/default-pet.svg'">
+                        </div>
+                        <div class="carousel-caption">
+                            <h3>${pet.name}</h3>
+                            <p>${pet.breed} · ${pet.age}岁 · ${pet.gender}</p>
+                            <span class="btn btn-light btn-sm">了解更多 →</span>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        async function loadPets() {
+            const breed = document.getElementById('breedFilter').value;
+            const ageRange = document.getElementById('ageFilter').value;
+            const status = document.getElementById('statusFilter').value;
+            
+            let url = `/pet/list?page=${currentPage}&size=${pageSize}`;
+            if (breed) url += `&breed=${encodeURIComponent(breed)}`;
+            if (status !== '') url += `&adoptStatus=${status}`;
+            
+            const res = await api.get(url);
+            if (res.code === 200) {
+                let { list, total } = res.data;
+                
+                // 前端年龄筛选
+                if (ageRange) {
+                    const [minAge, maxAge] = ageRange.split('-').map(Number);
+                    list = list.filter(pet => pet.age >= minAge && pet.age < maxAge);
+                }
+                
+                if (list.length === 0) {
+                    document.getElementById('petList').innerHTML = `
+                        <div class="col-12 empty-state">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M12 21C16.9706 21 21 16.9706 21 12C21 7.02944 16.9706 3 12 3C7.02944 3 3 7.02944 3 12C3 16.9706 7.02944 21 12 21Z"/>
+                                <path d="M9 10H9.01M15 10H15.01M8 14C8.5 15.5 10 17 12 17C14 17 15.5 15.5 16 14"/>
+                            </svg>
+                            <h4>暂无符合条件的宠物</h4>
+                            <p>试试调整筛选条件吧</p>
+                        </div>
+                    `;
+                    document.getElementById('pagination').innerHTML = '';
+                } else {
+                    document.getElementById('petList').innerHTML = list.map(pet => `
+                        <div class="col-md-6 col-lg-4">
+                            <div class="card pet-card" onclick="location.href='pet-detail.html?id=${pet.id}'" style="cursor:pointer">
+                                <div class="card-img-wrapper">
+                                    <img src="${getImageUrl(pet.photo) || 'img/default-pet.svg'}" class="card-img-top" alt="${pet.name}" onerror="this.src='img/default-pet.svg'">
+                                    <span class="badge-status ${pet.adoptStatus === 0 ? 'badge-available' : 'badge-adopted'}">
+                                        ${pet.adoptStatus === 0 ? '待领养' : '已领养'}
+                                    </span>
+                                </div>
+                                <div class="card-body">
+                                    <h5 class="card-title">${pet.name}</h5>
+                                    <div class="pet-info">
+                                        <span>🏷️ ${pet.breed}</span>
+                                        <span>📅 ${pet.age}岁</span>
+                                        <span>${pet.gender === '公' ? '♂️' : '♀️'} ${pet.gender}</span>
+                                    </div>
+                                    <p class="text-muted small mb-0">${pet.description || '这是一只可爱的小宠物，等待你的领养~'}</p>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                    renderPagination(total);
+                }
+            }
+        }
+
+        function renderPagination(total) {
+            const totalPages = Math.ceil(total / pageSize);
+            if (totalPages <= 1) {
+                document.getElementById('pagination').innerHTML = '';
+                return;
+            }
+            
+            let html = `
+                <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+                    <a class="page-link" href="#" onclick="goPage(${currentPage - 1})">上一页</a>
+                </li>
+            `;
+            
+            for (let i = 1; i <= totalPages; i++) {
+                html += `
+                    <li class="page-item ${currentPage === i ? 'active' : ''}">
+                        <a class="page-link" href="#" onclick="goPage(${i})">${i}</a>
+                    </li>
+                `;
+            }
+            
+            html += `
+                <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+                    <a class="page-link" href="#" onclick="goPage(${currentPage + 1})">下一页</a>
+                </li>
+            `;
+            
+            document.getElementById('pagination').innerHTML = html;
+        }
+
+        function goPage(page) {
+            currentPage = page;
+            loadPets();
+            window.scrollTo({ top: 500, behavior: 'smooth' });
+        }
+
+        async function loadBreeds() {
+            const res = await api.get('/pet/all');
+            if (res.code === 200) {
+                const breeds = [...new Set(res.data.map(p => p.breed))];
+                document.getElementById('breedFilter').innerHTML = 
+                    '<option value="">全部品种</option>' + 
+                    breeds.map(b => `<option value="${b}">${b}</option>`).join('');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            checkAuth();
+            loadCarousel();
+            loadBreeds();
+            loadPets();
+        });
+
+        function toggleUserMenu(btn) {
+            btn.nextElementSibling.classList.toggle('show');
+        }
+        
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.user-dropdown')) {
+                document.querySelectorAll('.user-dropdown .dropdown-menu').forEach(m => m.classList.remove('show'));
+            }
+        });
+    </script>
+</body>
+</html>
